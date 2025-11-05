@@ -1,0 +1,10 @@
+services:
+  - type: worker
+    name: osint-worker
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A worker worker --loglevel=info
+    envVars:
+      - key: REDIS_URL
+        sync: false
