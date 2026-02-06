@@ -2,3 +2,5 @@ requests
 bs4
 celery
 neo4j
+python-dotenv
+redis
