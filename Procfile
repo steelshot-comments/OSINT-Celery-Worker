@@ -1,1 +1,0 @@
-worker: celery -A worker worker --loglevel=info

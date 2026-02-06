@@ -9,8 +9,10 @@ from neo4j import GraphDatabase
 import os
 from dotenv import load_dotenv
 from scraper import check_google_result
+from redis import Redis
 
 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
+redis_client = Redis.from_url(redis_url, decode_responses=True)
 
 # Load environment variables
 load_dotenv()
@@ -22,37 +24,8 @@ NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD")
 celery = Celery("worker", broker=redis_url, result_backend=redis_url)
 
 celery.conf.update(
-    result_backend="redis://localhost:6379/0"
+    result_backend=redis_url
 )
-
-def post_to_neo4j(node_id: str, nodes):
-    url = f"http://192.168.0.114:5500/add-record/1/1/${node_id}"
-
-    try:
-        nodes = requests.post(url, json=nodes)
-        data = nodes.json()
-        nodes = data["nodes"]
-        relationships = [
-            {
-                "from_id": int(node_id),  # Parent node
-                "to_id": int(node[0]),      # New node's internal ID
-            }
-            for node in data["nodes"]
-        ]
-        request_data = {
-            "pairs": relationships,
-            "relationship": "has account"
-        }
-
-        try:
-            response = requests.post(f"http://192.168.0.114:5500/add-relationship", json=request_data)
-            response.raise_for_status()
-        except requests.RequestException as e:
-            return {"error adding relationships": str(e)}
-        
-        return nodes
-    except requests.RequestException as e:
-        return {"error adding nodes": str(e)}
 
 # Function to publish transform updates to redis queue
 def publish_transform_update(node_id: str, status: str, data: dict = None):
@@ -212,11 +185,10 @@ def parse_exiftool_output(output: str):
     })
     return nodes
 
-# Celery Task: Run CLI Tool or API
-@celery.task
+@celery.task(name="worker.run_tool")
 def run_tool(source_name, query, node_id: str):
     print(node_id)
-    sources = load_sources()  # Load sources from json file
+    sources = load_sources()
 
     source = next((s for s in sources if s["name"] == source_name), None)
     if not source:
@@ -280,5 +252,34 @@ def store_scan_results(scan_results):
 
     driver.close()
 
-# Initialize database when worker starts
+# Once the tool returns a result, send it to neo4j
+def post_to_neo4j(node_id: str, nodes):
+    url = f"http://192.168.0.114:5500/add-record/1/1/${node_id}"
+
+    try:
+        nodes = requests.post(url, json=nodes)
+        data = nodes.json()
+        nodes = data["nodes"]
+        relationships = [
+            {
+                "from_id": int(node_id),  # Parent node
+                "to_id": int(node[0]),    # New node's internal ID
+            }
+            for node in data["nodes"]
+        ]
+        request_data = {
+            "pairs": relationships,
+            "relationship": "has account"
+        }
+
+        try:
+            response = requests.post(f"http://192.168.0.114:5500/add-relationship", json=request_data)
+            response.raise_for_status()
+        except requests.RequestException as e:
+            return {"error adding relationships": str(e)}
+        
+        return nodes
+    except requests.RequestException as e:
+        return {"error adding nodes": str(e)}
+
 init_db()

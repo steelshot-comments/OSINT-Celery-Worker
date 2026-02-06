@@ -1,0 +1,15 @@
+app = "osint-celery-worker"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PYTHONUNBUFFERED = "1"
+  REDIS_URL = "redis://default:AYPnAAIncDJmNzRiOTRmMGEzNzI0ZjIwODBhYjNlMTI0NTVlZTcwN3AyMzM3Njc@fleet-malamute-33767.upstash.io:6379"
+
+[[services]]
+  internal_port = 8080
+  processes = ["app"]
+  auto_stop_machines = true
+  auto_start_machines = true
