@@ -229,7 +229,7 @@ def run_tool(source_name, query, node_id: str):
 
     save_result(source_name, query, result)  # Save result in sqlite database
     print(result)
-    post_to_neo4j(node_id,result) # store in neo4j
+    post_to_neo4j(node_id,result, "550e8400-e29b-41d4-a716-446655440000", "550e8400-e29b-41d4-a716-446655440000", "550e8400-e29b-41d4-a716-446655440000") # store in neo4j
     return result
 
 def store_scan_results(scan_results):
@@ -253,33 +253,59 @@ def store_scan_results(scan_results):
     driver.close()
 
 # Once the tool returns a result, send it to neo4j
-def post_to_neo4j(node_id: str, nodes):
-    url = f"http://192.168.0.114:5500/add-record/1/1/${node_id}"
+def post_to_neo4j(source_node_id: str, discovered_nodes, user_id, graph_id, project_id):
+    """
+    source_node_id: The elementId of the node we ran the transform on
+    discovered_nodes: List of dicts with {'labels': [], 'properties': {}}
+    """
+    base_url = "http://192.168.0.114:5500"
+
+    # 1. Prepare NodeCreateRequest payload
+    node_payload = {
+        "user_id": user_id,
+        "graph_id": graph_id,
+        "project_id": project_id,
+        "nodes": discovered_nodes 
+    }
 
     try:
-        nodes = requests.post(url, json=nodes)
-        data = nodes.json()
-        nodes = data["nodes"]
-        relationships = [
+        # POST to /add-node (No node_id in URL path)
+        node_res = requests.post(f"{base_url}/add-node", json=node_payload)
+        node_res.raise_for_status()
+        print(node_res)
+        new_nodes = node_res.json()["nodes"]
+
+        # 2. Prepare RelationshipCreateRequest payload
+        # Map the created nodes' elementIds back to the source node
+        pairs = [
             {
-                "from_id": int(node_id),  # Parent node
-                "to_id": int(node[0]),    # New node's internal ID
+                "from_node": source_node_id, 
+                "to_node": str(new_node["id"])
             }
-            for node in data["nodes"]
+            for new_node in new_nodes
         ]
-        request_data = {
-            "pairs": relationships,
-            "relationship": "has account"
+
+        rel_payload = {
+            "user_id": user_id,
+            "graph_id": graph_id,
+            "project_id": project_id,
+            "pairs": pairs,
+            "relationship": "HAS_ACCOUNT" # Standardize casing
         }
 
-        try:
-            response = requests.post(f"http://192.168.0.114:5500/add-relationship", json=request_data)
-            response.raise_for_status()
-        except requests.RequestException as e:
-            return {"error adding relationships": str(e)}
+        # POST to /add-relationship
+        rel_res = requests.post(f"{base_url}/add-relationship", json=rel_payload)
+        rel_res.raise_for_status()
         
-        return nodes
+        return {
+            "status": "success",
+            "new_nodes_count": len(new_nodes),
+            "relationships": rel_res.json()["relationship"]
+        }
+
     except requests.RequestException as e:
-        return {"error adding nodes": str(e)}
+        error_msg = e.response.json() if e.response else str(e)
+        print(f"Graph Update Error: {error_msg}")
+        return {"error": error_msg}
 
 init_db()
