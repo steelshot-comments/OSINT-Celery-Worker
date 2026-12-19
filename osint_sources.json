@@ -56,10 +56,10 @@
     {
       "name": "theharvester",
       "type": "CLI",
-      "command": "theHarvester -d {domain} -b all",
+      "command": "theHarvester -d {query} -b all",
       "description": "Gather emails, subdomains, hosts, and more from public sources",
       "parameters": [
-        "domain"
+        "query"
       ]
     },
     {

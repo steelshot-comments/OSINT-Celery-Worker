@@ -10,12 +10,12 @@ import os
 from dotenv import load_dotenv
 from scraper import check_google_result
 from redis import Redis
+load_dotenv()
 
 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
 redis_client = Redis.from_url(redis_url, decode_responses=True)
 
 # Load environment variables
-load_dotenv()
 NEO4J_URI = os.getenv("NEO4J_URI")
 NEO4J_USER = os.getenv("NEO4J_USER")
 NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD")
@@ -70,7 +70,7 @@ def save_result(source, query, result):
 def fetch_api_data(source, query):
     url = source["url"].format(query=query)
     headers = {"Authorization": f"Bearer {source['api_key']}"} if source.get("key_required") else {}
-    
+
     try:
         response = requests.get(url, headers=headers)
         if response.status_code == 200:
@@ -94,10 +94,10 @@ def parse_sherlock_style_output(output):
                 }
             }
             nodes.append(node)
-    
+
     if nodes:
         return nodes
-    
+
     # Fallback if pattern doesn't match
     return [{
         "labels": ["RawOutput"],
@@ -168,7 +168,7 @@ def parse_exiftool_output(output: str):
     properties = {}
     lines = output.strip().splitlines()
     nodes = []
-    
+
     for line in lines:
         if ":" not in line:
             continue
@@ -178,7 +178,7 @@ def parse_exiftool_output(output: str):
         # Normalize key to snake_case
         key = re.sub(r"[^\w\s]", "", key).strip().lower().replace(" ", "_")
         properties[key] = value
-    
+
     nodes.append({
         "labels": ["ImageMetadata"],
         "properties": properties
@@ -186,19 +186,20 @@ def parse_exiftool_output(output: str):
     return nodes
 
 @celery.task(name="worker.run_tool")
-def run_tool(source_name, query, node_id: str):
+def run_tool(source_name, query, node_id: str, user_id: str = "", project_id: str = ""):
     print(node_id)
     sources = load_sources()
 
     source = next((s for s in sources if s["name"] == source_name), None)
     if not source:
         return {"error": "Source not found"}
-    
+
     publish_transform_update(node_id, "PENDING", data={"message": "Source found"})
-    
+
     if source["type"] == "API":
         result = fetch_api_data(source, query)
     else:
+        print(query)
         command = source["command"].format(query=query) # json has command with {query} placeholder
         result = {}
         try:
@@ -225,11 +226,11 @@ def run_tool(source_name, query, node_id: str):
         except Exception as e:
             result = {"error": str(e)}
 
-    publish_transform_update(node_id, "completed", data={"message":"DONEEEE"})
-
     save_result(source_name, query, result)  # Save result in sqlite database
     print(result)
-    post_to_neo4j(node_id,result, "550e8400-e29b-41d4-a716-446655440000", "550e8400-e29b-41d4-a716-446655440000", "550e8400-e29b-41d4-a716-446655440000") # store in neo4j
+    post_to_neo4j(node_id, result, user_id, project_id, project_id) # store in neo4j
+
+    publish_transform_update(node_id, "completed", data={"message":"DONEEEE"})
     return result
 
 def store_scan_results(scan_results):
@@ -258,14 +259,14 @@ def post_to_neo4j(source_node_id: str, discovered_nodes, user_id, graph_id, proj
     source_node_id: The elementId of the node we ran the transform on
     discovered_nodes: List of dicts with {'labels': [], 'properties': {}}
     """
-    base_url = "http://192.168.0.114:5500"
+    base_url = os.getenv("NEO4J_API_URL", "http://neo4j_api:8000")
 
     # 1. Prepare NodeCreateRequest payload
     node_payload = {
         "user_id": user_id,
         "graph_id": graph_id,
         "project_id": project_id,
-        "nodes": discovered_nodes 
+        "nodes": discovered_nodes
     }
 
     try:
@@ -279,7 +280,7 @@ def post_to_neo4j(source_node_id: str, discovered_nodes, user_id, graph_id, proj
         # Map the created nodes' elementIds back to the source node
         pairs = [
             {
-                "from_node": source_node_id, 
+                "from_node": source_node_id,
                 "to_node": str(new_node["id"])
             }
             for new_node in new_nodes
@@ -296,7 +297,7 @@ def post_to_neo4j(source_node_id: str, discovered_nodes, user_id, graph_id, proj
         # POST to /add-relationship
         rel_res = requests.post(f"{base_url}/add-relationship", json=rel_payload)
         rel_res.raise_for_status()
-        
+
         return {
             "status": "success",
             "new_nodes_count": len(new_nodes),
