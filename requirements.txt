@@ -4,3 +4,4 @@ celery
 neo4j
 python-dotenv
 redis
+phonenumbers

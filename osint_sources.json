@@ -6,7 +6,8 @@
       "url": "https://haveibeenpwned.com/api/v3/breachedaccount/{query}",
       "key_required": true,
       "api_key": "YOUR_HIBP_API_KEY",
-      "rate_limit": 2
+      "rate_limit": 2,
+      "enabled": false
     },
     {
       "name": "shodan",
@@ -14,44 +15,46 @@
       "url": "https://api.shodan.io/shodan/host/{query}?key=YOUR_SHODAN_API_KEY",
       "key_required": true,
       "api_key": "YOUR_SHODAN_API_KEY",
-      "rate_limit": 1
+      "rate_limit": 1,
+      "enabled": false
     },
     {
       "name": "emailrep",
       "type": "API",
       "url": "https://emailrep.io/{query}",
       "key_required": false,
-      "rate_limit": 1
+      "rate_limit": 1,
+      "enabled": false
     },
     {
       "name": "sherlock",
       "type": "CLI",
       "command": "sherlock {query}",
-      "rate_limit": 3
+      "rate_limit": 3,
+      "enabled": false
     },
     {
       "name": "onionscan",
       "type": "CLI",
       "command": "onionscan --json {query}",
       "output_format": "json",
-      "rate_limit": 5
+      "rate_limit": 5,
+      "enabled": false
     },
     {
       "name": "ghunt",
       "type": "CLI",
       "command": "ghunt {query}",
       "output_format": "text",
-      "rate_limit": 4
+      "rate_limit": 4,
+      "enabled": false
     },
     {
       "name": "masscan",
       "type": "CLI",
-      "command": "masscan {target} -p{ports} --rate={rate} -oJ -",
-      "params": [
-        "target",
-        "ports",
-        "rate"
-      ]
+      "command": "masscan {query} -p1-1024 --rate=500 --wait=2 -oJ -",
+      "description": "Fast TCP port scanner (ports 1-1024) outputting JSON.",
+      "enabled": false
     },
     {
       "name": "theharvester",
@@ -60,13 +63,14 @@
       "description": "Gather emails, subdomains, hosts, and more from public sources",
       "parameters": [
         "query"
-      ]
+      ],
+      "enabled": false
     },
     {
       "name": "amass_enum", 
       "type":"CLI",
-      "command": "amass enum -d {query}",
-      "description": "Performs subdomain enumeration using Amass.",
+      "command": "amass enum -passive -nocolor -timeout 1 -d {query}",
+      "description": "Performs passive subdomain enumeration using Amass.",
       "parameters": [
         "domain"
       ]
@@ -78,7 +82,8 @@
       "description": "Gathers intelligence on a domain using Amass.",
       "parameters": [
         "domain"
-      ]
+      ],
+      "enabled": false
     },
     {
       "name": "holehe",
@@ -100,22 +105,61 @@
       "description": "Detects typosquatting, phishing, and domain permutations for a given domain.",
       "parameters": [
         "domain"
-      ]
+      ],
+      "enabled": false
     },
     {
       "name": "nmap",
-      "type":"CLI",
-      "command": "nmap -p {query}",
-      "description": "Network exploration tool and security/port scanner.",
-      "parameters": [
-        "target",
-        "ports"
-      ]
+      "type": "CLI",
+      "command": "nmap -sT -sV -F -Pn --open -T4 -oX - {query}",
+      "description": "Fast top-100 TCP connect port and service/version scan using Nmap (XML output)."
     },
     {
       "name":"exiftool",
       "type": "CLI",
-      "command": "exiftool -json file_uploads/{query}"
+      "command": "exiftool -json file_uploads/{query}",
+      "enabled": false
+    },
+    {
+      "name": "dns_lookup",
+      "type": "BUILTIN",
+      "description": "Resolve A, AAAA, MX, NS, and TXT records via DNS-over-HTTPS"
+    },
+    {
+      "name": "crtsh",
+      "type": "API",
+      "url": "https://crt.sh/?q=%.{query}&output=json",
+      "key_required": false,
+      "rate_limit": 2
+    },
+    {
+      "name": "rdap_domain",
+      "type": "API",
+      "url": "https://rdap.org/domain/{query}",
+      "key_required": false,
+      "rate_limit": 2
+    },
+    {
+      "name": "ip_info",
+      "type": "API",
+      "url": "http://ip-api.com/json/{query}?fields=status,message,country,regionName,city,isp,org,as,asname,reverse,query",
+      "key_required": false,
+      "rate_limit": 1
+    },
+    {
+      "name": "phone_lookup",
+      "type": "BUILTIN",
+      "description": "Offline phone metadata lookup (valid, E.164, line type, carrier, region, timezone)."
+    },
+    {
+      "name": "enrich_domain",
+      "type": "PLAYBOOK",
+      "description": "Run DNS, crt.sh subdomains, RDAP/WHOIS, and chain ip_info on discovered IPs."
+    },
+    {
+      "name": "enrich_ip",
+      "type": "PLAYBOOK",
+      "description": "Run ip_info (Geo/ASN/PTR) and fast Nmap service scan on an IP."
     }
   ]
 }
